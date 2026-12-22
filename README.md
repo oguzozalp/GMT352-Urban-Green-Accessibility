@@ -227,3 +227,37 @@ sequenceDiagram
         UI-->>Planner: displayNoCriticalZonesAlert()
     end
 ```
+## Week 3 (W3) — Database Implementation & Spatial Queries
+
+**Completed / Last Updated:** 2026-12-22
+
+### Technical Stack
+- **Database Engine:** SpatiaLite (`database/ugs_uhi.sqlite`), used as a portable file-based alternative to PostgreSQL/PostGIS.
+- **Query Interface:** QGIS DB Manager (`VT Yöneticisi`).
+- **Coordinate Reference Systems:** Geometries are stored in `EPSG:4326` (WGS 84); area, distance, and buffer calculations are projected to `EPSG:32636` (UTM Zone 36N) for metric accuracy.
+
+### Source Staging Tables
+`database/seed_data.sql` populates the normalized schema from three staging tables imported via QGIS from Overpass Turbo GeoJSON exports for Ankara: `neighborhood_raw`, `green_space_raw`, and `facility_raw2`.
+
+### Database Schema & Row Counts
+Schema definitions are in [`database/schema.sql`](database/schema.sql), population scripts in [`database/seed_data.sql`](database/seed_data.sql), and analytical/spatial queries in [`database/queries.sql`](database/queries.sql).
+
+| Table | Row Count | Geometry | Data Source & Notes |
+|---|---:|---|---|
+| `neighborhood` | 391 | `MULTIPOLYGON` | Real Ankara OSM boundaries & names; synthetic `population` |
+| `green_space` | 2,379 | `MULTIPOLYGON` | Real Ankara OSM park polygons, names & types; synthetic `lifecycle_status` |
+| `facility` | 509 | `POINT` | Real Ankara OSM point locations & types (`344` matched to nearest park within ~150 m); synthetic `condition_status` |
+| `thermal_reading` | 782 | — | Synthetic LST readings for June 20, 2026 & August 15, 2026 (`Landsat 8/9 TIRS` schema) |
+| `accessibility_metric` | 380 | — | Computed from real geometries (`EPSG:32636` nearest-park distance & green coverage ratio, `2026-12-22`) |
+| `stakeholder_report` | 250 | — | Synthetic citizen/planner/crew/analyst reports linked to neighborhoods & parks |
+| **Total** | **4,691** | | All 6 tables exceed the 200-row minimum |
+
+> **Methodological Note:** `coverage_ratio` (capped at `1.0`) and Query 3 (`green_sqm_per_capita`) aggregate the full area of parks intersecting each neighborhood (`ST_Intersects`) rather than clipped intersection areas (`ST_Intersection`).
+
+### Spatial & Analytical Queries (`database/queries.sql`)
+- **Q1 ([`screenshots/Q1.png`](screenshots/Q1.png)):** Hottest 15 neighborhoods (August 2026) joined with nearest park distance and green coverage.
+- **Q2 ([`screenshots/Q2.png`](screenshots/Q2.png)):** SDG 11.7 critical access neighborhoods (>300 m to nearest park) with high-priority stakeholder reports.
+- **Q3 ([`screenshots/Q3.png`](screenshots/Q3.png)):** Spatial join (`ST_Intersects`) calculating intersecting park count and green area per capita (`m²/person`).
+- **Q4 ([`screenshots/Q4.png`](screenshots/Q4.png)):** Spatial distance analysis (`ST_Distance`) summarizing facility counts and conditions within 300 m of parks.
+- **Q5 ([`screenshots/Q5.png`](screenshots/Q5.png)):** Seasonal LST increase (June vs. August 2026 self-join) paired with stakeholder report summaries.
+- **Q6 ([`screenshots/Q6.png`](screenshots/Q6.png)):** 300 m service-area buffers (`ST_Buffer`) generated for the top 25 largest active parks.
